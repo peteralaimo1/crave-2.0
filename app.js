@@ -15,7 +15,41 @@ function isSaved(id){return saved.includes(id)}
 function persist(){localStorage.setItem("craveSaved",JSON.stringify(saved));$("#savedCount").textContent=saved.length}
 function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2200)}
 
-function card(m){return `<article class="meal-card"><div class="card-photo" style="${photoStyle(m)}"><span class="price-tag">${m.price} · ${money(m.price)}</span>${photoLabel(m)}</div><div class="card-body"><div class="card-top"><h3>${escapeHTML(m.name)}</h3><button class="save-btn" data-save="${m.id}" aria-label="Save ${escapeHTML(m.name)}">${isSaved(m.id)?"♥":"♡"}</button></div><div class="card-meta">${escapeHTML(m.cuisine)} · ${m.meal} · ${m.time} min · ${m.cal} cal</div><div class="card-desc">${escapeHTML(m.desc)}</div><div class="card-bottom"><button class="text-btn" data-detail="${m.id}">Explore meal →</button><span class="tiny muted">${m.protein}g protein</span></div></div></article>`}
+/* ---------- automatic photos ----------
+   Meals without an image get a photo from Wikipedia/Wikimedia Commons, looked up the first time the card scrolls into view
+   and remembered on this device. Set "wiki" in meals.js to point a meal at a different article title, or "-" to skip the lookup. */
+const PHOTO_KEY="cravePhotos-v1";
+let photoCache={};try{photoCache=JSON.parse(localStorage.getItem(PHOTO_KEY)||"{}")}catch(e){}
+const inflight={};
+function photoAttr(m){return m.image?"":` data-pid="${m.id}"`}
+async function wikiThumb(title){
+  const r=await fetch("https://en.wikipedia.org/api/rest_v1/page/summary/"+encodeURIComponent(title.replace(/ /g,"_")));
+  if(r.status===404)return "";
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  const j=await r.json();
+  if(j.type!=="standard")return "";
+  return (j.thumbnail&&j.thumbnail.source)||"";
+}
+function findPhoto(m){
+  if(m.image)return Promise.resolve(m.image);
+  if(m.wiki==="-")return Promise.resolve("");
+  if(m.id in photoCache)return Promise.resolve(photoCache[m.id]);
+  if(!inflight[m.id])inflight[m.id]=wikiThumb(m.wiki||m.name).then(url=>{
+    photoCache[m.id]=url;try{localStorage.setItem(PHOTO_KEY,JSON.stringify(photoCache))}catch(e){}return url;
+  }).catch(()=>"").finally(()=>{delete inflight[m.id]});
+  return inflight[m.id];
+}
+async function applyPhoto(el){
+  const m=meals.find(x=>x.id===el.dataset.pid);if(!m)return;
+  const url=await findPhoto(m);if(!url)return;
+  const img=new Image();
+  img.onload=()=>{el.style.background=`linear-gradient(0deg,#17130f66,transparent 45%),url('${url}') center/cover`;const l=el.querySelector(".photo-cuisine");if(l)l.remove()};
+  img.src=url;
+}
+const photoObserver="IntersectionObserver" in window?new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){photoObserver.unobserve(e.target);applyPhoto(e.target)}}),{rootMargin:"250px"}):null;
+function hydratePhotos(root){(root||document).querySelectorAll("[data-pid]:not([data-seen])").forEach(el=>{el.dataset.seen="1";photoObserver?photoObserver.observe(el):applyPhoto(el)})}
+
+function card(m){return `<article class="meal-card"><div class="card-photo" style="${photoStyle(m)}"${photoAttr(m)}><span class="price-tag">${m.price} · ${money(m.price)}</span>${photoLabel(m)}</div><div class="card-body"><div class="card-top"><h3>${escapeHTML(m.name)}</h3><button class="save-btn" data-save="${m.id}" aria-label="Save ${escapeHTML(m.name)}">${isSaved(m.id)?"♥":"♡"}</button></div><div class="card-meta">${escapeHTML(m.cuisine)} · ${m.meal} · ${m.time} min · ${m.cal} cal</div><div class="card-desc">${escapeHTML(m.desc)}</div><div class="card-bottom"><button class="text-btn" data-detail="${m.id}">Explore meal →</button><span class="tiny muted">${m.protein}g protein</span></div></div></article>`}
 
 function discoverList(){
   const meal=$("#mealFilter").value,budget=$("#budgetFilter").value,diet=$("#dietFilter").value,cuisine=$("#cuisineFilter").value;
@@ -26,21 +60,24 @@ function renderMeals(){
   $("#mealGrid").innerHTML=list.length?list.slice(0,mealLimit).map(card).join(""):'<p class="muted">No matches yet. Try changing a filter.</p>';
   $("#resultCount").textContent=`${list.length} delicious ideas`;
   $("#moreMeals").hidden=list.length<=mealLimit;
+  hydratePhotos();
 }
 function renderRecipes(){
   const q=$("#recipeSearch").value.toLowerCase(),goal=$("#recipeGoal").value;
   const list=meals.filter(m=>(!q||`${m.name} ${m.cuisine} ${m.desc} ${m.ingredients.join(" ")}`.toLowerCase().includes(q))&&(goal==="All"||m.tags.includes(goal)));
   $("#recipeGrid").innerHTML=list.length?list.slice(0,recipeLimit).map(card).join(""):'<p class="muted">No recipes match that search.</p>';
   $("#moreRecipes").hidden=list.length<=recipeLimit;
+  hydratePhotos();
 }
 function renderSaved(){const list=meals.filter(m=>isSaved(m.id));$("#savedGrid").innerHTML=list.length?list.map(card).join(""):'<div class="status-note">Nothing saved just yet. Tap the heart on a meal to keep it here.</div>'}
-function renderAll(){persist();renderMeals();renderRecipes();renderSaved()}
+function renderAll(){persist();renderMeals();renderRecipes();renderSaved();hydratePhotos()}
 
 function openDetail(id,surprise){
   const m=meals.find(x=>x.id===id);if(!m)return;
   const extra=[m.fiber!=null?`<span>🌾 ${m.fiber}g fiber</span>`:"",m.sodium!=null?`<span>🧂 ${m.sodium}mg sodium</span>`:""].join("");
-  $("#detailContent").innerHTML=`<div class="detail-inner"><div class="detail-hero" style="${photoStyle(m)}">${photoLabel(m)}</div><p class="eyebrow">${escapeHTML(m.cuisine.toUpperCase())} · ${m.meal.toUpperCase()}</p><h2>${escapeHTML(m.name)}</h2><p class="muted">${escapeHTML(m.desc)}</p><div class="nutrition"><span>🔥 ${m.cal} kcal</span><span>💪 ${m.protein}g protein</span><span>🍞 ${m.carbs}g carbs</span><span>🥑 ${m.fat}g fat</span>${extra}<span>⏱ ${m.time} min</span></div><h3>Ingredients</h3><ul class="ingredients">${m.ingredients.map(x=>`<li>${escapeHTML(x)}</li>`).join("")}</ul>${m.qty?'<p class="tiny muted">Quantities serve 2.</p>':""}<h3>How to make it</h3><ol class="steps">${m.steps.map(x=>`<li>${escapeHTML(x)}</li>`).join("")}</ol><p class="tiny muted">Nutrition is an estimate per serving and varies by ingredients and portions.</p><div class="detail-actions">${surprise?'<button class="secondary-btn" data-again>↻ Spin again</button>':""}<button class="secondary-btn" data-nearby="${escapeHTML(m.cuisine)}">◎ Find ${escapeHTML(m.cuisine)} nearby</button></div><button class="primary-btn full" data-save="${m.id}" data-surprise="${surprise?1:0}">${isSaved(m.id)?"♥ Saved — remove favorite":"♡ Save this meal"}</button></div>`;
+  $("#detailContent").innerHTML=`<div class="detail-inner"><div class="detail-hero" style="${photoStyle(m)}"${photoAttr(m)}>${photoLabel(m)}</div><p class="eyebrow">${escapeHTML(m.cuisine.toUpperCase())} · ${m.meal.toUpperCase()}</p><h2>${escapeHTML(m.name)}</h2><p class="muted">${escapeHTML(m.desc)}</p><div class="nutrition"><span>🔥 ${m.cal} kcal</span><span>💪 ${m.protein}g protein</span><span>🍞 ${m.carbs}g carbs</span><span>🥑 ${m.fat}g fat</span>${extra}<span>⏱ ${m.time} min</span></div><h3>Ingredients</h3><ul class="ingredients">${m.ingredients.map(x=>`<li>${escapeHTML(x)}</li>`).join("")}</ul>${m.qty?'<p class="tiny muted">Quantities serve 2.</p>':""}<h3>How to make it</h3><ol class="steps">${m.steps.map(x=>`<li>${escapeHTML(x)}</li>`).join("")}</ol><p class="tiny muted">Nutrition is an estimate per serving and varies by ingredients and portions.</p><div class="detail-actions">${surprise?'<button class="secondary-btn" data-again>↻ Spin again</button>':""}<button class="secondary-btn" data-nearby="${escapeHTML(m.cuisine)}">◎ Find ${escapeHTML(m.cuisine)} nearby</button></div><button class="primary-btn full" data-save="${m.id}" data-surprise="${surprise?1:0}">${isSaved(m.id)?"♥ Saved — remove favorite":"♡ Save this meal"}</button></div>`;
   $("#detailDialog").showModal();
+  hydratePhotos($("#detailDialog"));
 }
 function toggleSave(id){saved=isSaved(id)?saved.filter(x=>x!==id):[...saved,id];renderAll();toast(isSaved(id)?"Added to your cravings":"Removed from saved")}
 
@@ -136,5 +173,5 @@ $("#locationInput").addEventListener("keydown",e=>{if(e.key==="Enter")searchPlac
 /* install + offline */
 window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredPrompt=e;$("#installBtn").hidden=false});
 $("#installBtn").addEventListener("click",async()=>{if(!deferredPrompt)return;deferredPrompt.prompt();await deferredPrompt.userChoice;deferredPrompt=null;$("#installBtn").hidden=true});
-if("serviceWorker" in navigator && location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
 renderAll();
+window.__craveReady=true;

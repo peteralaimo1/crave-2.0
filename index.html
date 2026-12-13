@@ -8,14 +8,22 @@
   <title>Crave — Good food. Great cravings.</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=4">
+  <style>
+    .lang-select{border:1px solid var(--line);background:white;border-radius:30px;padding:9px 12px;font-size:12px;font-weight:700;color:var(--ink);height:38px}
+    #google_translate_element{display:none}
+    body{top:0!important}
+    .goog-te-banner-frame,iframe.skiptranslate,.goog-tooltip{display:none!important}
+    .goog-text-highlight{background:none!important;box-shadow:none!important}
+  </style>
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
-      <a class="brand" href="#" aria-label="Crave home"><span class="brand-mark">✦</span> CRAVE</a>
+      <a class="brand notranslate" href="#" aria-label="Crave home"><span class="brand-mark">✦</span> CRAVE</a>
       <div class="top-actions">
         <span class="free-pill">FREE TO USE</span>
+        <select id="langSelect" class="lang-select notranslate" translate="no" aria-label="Language"><option value="en">English</option><option value="es">Español</option><option value="pt">Português</option></select>
         <button id="installBtn" class="icon-btn install-btn" hidden>＋ Install</button>
         <button id="profileBtn" class="avatar-btn" aria-label="Account options">G</button>
       </div>
@@ -43,7 +51,7 @@
 
       <section id="discoverView" class="view active-view">
         <div class="section-heading">
-          <div><p class="eyebrow">LET'S FIND YOUR CRAVING</p><h2>What sounds good today?</h2></div>
+          <div><p class="eyebrow">LET'S FIND YOUR CRAVING</p><h2>What sounds good today?</h2><p class="muted small">Set your filters, then tap “Surprise me” to get a random meal that fits.</p></div>
           <span class="muted small" id="resultCount"></span>
         </div>
         <div class="filter-panel">
@@ -51,25 +59,27 @@
           <div id="moodFilters" class="chips">
             <button class="chip selected" data-mood="All">Anything</button>
             <button class="chip" data-mood="Comfort">Comfort food</button>
-            <button class="chip" data-mood="High protein">High protein</button>
-            <button class="chip" data-mood="Sweet">Sweet</button>
-            <button class="chip" data-mood="Savory">Savory</button>
+            <button class="chip" data-mood="Quick">Quick bites</button>
             <button class="chip" data-mood="Seafood">Seafood</button>
-            <button class="chip" data-mood="Mexican">Mexican</button>
+            <button class="chip" data-mood="Sweet">Sweet</button>
           </div>
           <div class="filter-row">
             <label>Meal
               <select id="mealFilter"><option value="All">Any meal</option><option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snack</option></select>
             </label>
             <label>Budget
-              <select id="budgetFilter"><option value="All">Any budget</option><option value="$">Under $15</option><option value="$$">$15–$25</option><option value="$$$">$25+</option></select>
+              <select id="budgetFilter"><option value="All">Any budget</option><option value="$">Cheap (under $15)</option><option value="$$">Moderate ($15–$25)</option><option value="$$$">Splurge ($25+)</option></select>
             </label>
             <label>Eating style
-              <select id="dietFilter"><option value="All">Anything</option><option value="High protein">High protein</option><option value="Vegetarian">Vegetarian</option><option value="Gluten-aware">Gluten-aware</option></select>
+              <select id="dietFilter"><option value="All">Anything</option><option value="Healthy">Healthy</option><option value="High protein">High protein</option><option value="Low carb">Low carb</option><option value="Vegetarian">Vegetarian</option><option value="Vegan">Vegan</option></select>
+            </label>
+            <label>Cuisine
+              <select id="cuisineFilter"><option value="All">Any cuisine</option></select>
             </label>
           </div>
         </div>
         <div id="mealGrid" class="meal-grid"></div>
+        <button id="moreMeals" class="secondary-btn more-btn" hidden>Show more meals</button>
       </section>
 
       <section id="restaurantsView" class="view">
@@ -78,6 +88,17 @@
         </div>
         <div class="search-panel">
           <div class="search-line"><input id="locationInput" type="text" placeholder="City, neighborhood, or ZIP code" aria-label="Location"><button id="locateBtn" class="secondary-btn">◎ Use my location</button><button id="searchPlacesBtn" class="primary-btn">Find food</button></div>
+          <div class="filter-row">
+            <label>Cuisine
+              <select id="placeCuisine"><option value="All">Any cuisine</option></select>
+            </label>
+            <label>Type
+              <select id="placeGoal"><option value="All">Anything</option><option value="Healthy">Healthy options</option><option value="Cheap">Cheap eats</option></select>
+            </label>
+            <label>Distance
+              <select id="placeRadius"><option value="1609">1 mile</option><option value="4828" selected>3 miles</option><option value="8047">5 miles</option><option value="16093">10 miles</option></select>
+            </label>
+          </div>
           <p class="tiny muted">Nearby place results are provided by OpenStreetMap contributors. Availability, menus, and prices may vary.</p>
         </div>
         <div id="restaurantStatus" class="status-note">Enter a location or use your device location to discover nearby restaurants.</div>
@@ -87,10 +108,11 @@
       <section id="recipesView" class="view">
         <div class="section-heading"><div><p class="eyebrow">MAKE SOMETHING DELICIOUS</p><h2>Recipes worth staying in for</h2><p class="muted">Simple inspiration with estimated nutrition and easy-to-follow steps.</p></div></div>
         <div class="recipe-tools">
-          <input id="recipeSearch" type="search" placeholder="Search recipes or ingredients…" aria-label="Search recipes">
-          <select id="recipeGoal" aria-label="Recipe goal"><option value="All">All goals</option><option value="High protein">High protein</option><option value="Budget">Budget friendly</option><option value="Quick">Under 30 minutes</option></select>
+          <input id="recipeSearch" type="search" placeholder="Search recipes, cuisines or ingredients…" aria-label="Search recipes">
+          <select id="recipeGoal" aria-label="Recipe goal"><option value="All">All goals</option><option value="Healthy">Healthy</option><option value="High protein">High protein</option><option value="Low carb">Low carb</option><option value="Budget">Budget friendly</option><option value="Quick">Under 25 minutes</option><option value="Vegetarian">Vegetarian</option><option value="Vegan">Vegan</option></select>
         </div>
         <div id="recipeGrid" class="meal-grid"></div>
+        <button id="moreRecipes" class="secondary-btn more-btn" hidden>Show more recipes</button>
       </section>
 
       <section id="savedView" class="view">
@@ -99,12 +121,61 @@
       </section>
     </main>
 
-    <footer><span class="brand small-brand"><span class="brand-mark">✦</span> CRAVE</span><span>Find something worth craving.</span><span class="tiny">Food imagery is illustrative. Nutrition and prices are estimates.</span></footer>
+    <footer><span class="brand small-brand"><span class="brand-mark">✦</span> CRAVE</span><span>Find something worth craving.</span><span class="tiny">Food imagery is illustrative; some photos via Wikipedia and Wikimedia Commons. Nutrition and prices are estimates.</span></footer>
   </div>
 
   <dialog id="detailDialog" class="detail-dialog"><button class="dialog-close" data-close aria-label="Close">×</button><div id="detailContent"></div></dialog>
   <dialog id="accountDialog" class="account-dialog"><button class="dialog-close" data-close aria-label="Close">×</button><div class="dialog-icon">✦</div><p class="eyebrow">YOUR CRAVE ACCOUNT</p><h2>Make Crave yours.</h2><p class="muted">You can use Crave without an account. Your favorites are currently saved on this device. Account sign-in and cross-device syncing can be added when you connect a backend.</p><button class="primary-btn full" data-close>Continue as guest</button></dialog>
+  <div id="google_translate_element"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="app.js"></script>
+  <script src="meals.js?v=4"></script>
+  <script src="app.js?v=4"></script>
+  <script>
+    /* Offline support. Registered here (not in app.js) so a script problem can never block the update. */
+    if("serviceWorker" in navigator && location.protocol!=="file:"){
+      window.addEventListener("load",function(){navigator.serviceWorker.register("./sw.js").then(function(r){r.update()}).catch(function(){})});
+    }
+    /* Safety net: if the app didn't finish starting, say why and offer a one-tap fix. */
+    (function(){
+      if(window.__craveReady) return;
+      var b=document.createElement("div");
+      b.setAttribute("role","alert");
+      b.style.cssText="position:fixed;left:12px;right:12px;bottom:12px;z-index:99;background:#17130f;color:#fff;padding:16px;border-radius:14px;font:14px/1.5 system-ui,sans-serif;box-shadow:0 10px 40px #0006";
+      b.innerHTML='<b>Crave didn\'t finish loading.</b><br>This usually means an old copy is cached or one of the files (index.html, styles.css, app.js, meals.js, sw.js) is missing or renamed, for example <i>app (1).js</i>. Tap the button to clear the cached copy and reload.<br><button id="craveFix" style="margin-top:10px;border:0;border-radius:9px;padding:10px 16px;background:#d96e35;color:#fff;font-weight:700">Clear cache and reload</button>';
+      document.body.appendChild(b);
+      document.getElementById("craveFix").onclick=async function(){
+        try{var regs=await navigator.serviceWorker.getRegistrations();await Promise.all(regs.map(function(r){return r.unregister()}));var keys=await caches.keys();await Promise.all(keys.map(function(k){return caches.delete(k)}))}catch(e){}
+        location.reload();
+      };
+    })();
+  </script>
+  <script>
+    /* Language picker: English / Español / Português.
+       Spanish and Portuguese use Google Website Translator, which is only loaded when one of them is selected. */
+    (function(){
+      var sel=document.getElementById("langSelect");
+      function cookie(){var m=document.cookie.match(/(?:^|; )googtrans=([^;]*)/);return m?decodeURIComponent(m[1]):""}
+      var cur=(cookie().split("/")[2]||"en");
+      if(cur!=="es"&&cur!=="pt")cur="en";
+      sel.value=cur;
+      function setCookie(val,expire){
+        var base="googtrans="+val+"; path=/; "+(expire?"expires=Thu, 01 Jan 1970 00:00:00 GMT":"max-age=31536000");
+        document.cookie=base;
+        document.cookie=base+"; domain="+location.hostname;
+      }
+      sel.addEventListener("change",function(){
+        if(sel.value==="en")setCookie("",true);else setCookie("/en/"+sel.value,false);
+        location.reload();
+      });
+      if(cur!=="en"){
+        window.craveTranslateInit=function(){
+          new google.translate.TranslateElement({pageLanguage:"en",includedLanguages:"es,pt",autoDisplay:false},"google_translate_element");
+        };
+        var s=document.createElement("script");
+        s.src="https://translate.google.com/translate_a/element.js?cb=craveTranslateInit";
+        s.async=true;document.head.appendChild(s);
+      }
+    })();
+  </script>
 </body>
 </html>
